@@ -217,6 +217,8 @@ svg.film{width:100%;height:auto;display:block;border-radius:12px}
 .lvb{text-align:left;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:4px}.lvb small{color:var(--soft);line-height:1.35}
 .lvb.on{border-color:var(--blue);background:var(--blueb);box-shadow:0 0 0 2px var(--blue) inset}
 .warn{color:var(--red);font-weight:800;margin:6px 0}
+.ver{margin-top:30px;color:var(--soft);font-size:13px;text-align:center}
+.upd-toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--card);padding:12px 20px;border-radius:14px;font-weight:800;z-index:50;box-shadow:0 8px 24px #0004}
 </style>
 </head>
 <body>
@@ -226,7 +228,9 @@ svg.film{width:100%;height:auto;display:block;border-radius:12px}
 {
 /* ---------- CONFIG: per aggiungere Michele basta riempire topics ---------- */
 /* ---------- NOME DEL SITO: per cambiarlo basta modificare qui ---------- */
-const APP={name:'Flight English',tagline:'Impara l\'inglese volando!'};
+const APP={name:'Flight English',tagline:'Impara l\'inglese volando!',version:'1.7',date:'8 dicembre 2026'};
+let updPending=false;
+const ONLINE=/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const COLS=['#2b59c3','#e0412b','#178a4a','#8a3fc7','#d9822b','#1f8fa6'];
 const PER_KID_GOAL=30;
 /* I profili dei bambini (nome, colore, schede) si creano dal sito, nell'Area genitori. */
@@ -1156,16 +1160,17 @@ const go=s=>{clearTimeout(filmTimer);try{speechSynthesis.cancel()}catch(e){}st=s
 const plane='<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M4 26l8-2 6 4 6-2-8-12 5-1 13 10 7-2c2-.5 3.5.5 3 2s-2 2-3.5 2.5l-27 8-6-2z" fill="currentColor"/><path d="M6 40h36" stroke="currentColor" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round" opacity=".5"/></svg>';
 const brand=()=>`<div class="brand">${plane}<span><b>${esc(APP.name)}</b><small>${esc(APP.tagline)}</small></span></div>`;
 function top(back,label){const k=st.kid&&kidById(st.kid);return `<div class="top">${back?`<button class="btn ghost" data-go="${back}">← ${label}</button>`:brand()}<span class="sp"></span>${k?`<span class="pill">${star(1).replace('<svg','<svg width="22" height="22"')} ${kStars(k)} stelline</span>`:''}</div>`}
-function render(){tip.classList.remove('on');app.innerHTML=({home,kid,topic,run,result,parent:setup,setup,stories,dict,flash,grammar})[st.view]();
+function render(){tip.classList.remove('on');if(updPending&&st.view!=='run'){setTimeout(feApply,0)}app.innerHTML=({home,kid,topic,run,result,parent:setup,setup,stories,dict,flash,grammar})[st.view]();
  if(st.view==='run'){const q=st.qs[st.i];if(q.auto&&!st.done&&st.autoI!==st.i){st.autoI=st.i;setTimeout(()=>say(q.say),350)}if(q.type==='spell'&&!st.done){const f=document.getElementById('spellIn');if(f)f.focus()}}}
 
+const verLine=()=>`<p class="ver">${esc(APP.name)} · versione ${APP.version} · ${APP.date}</p>`;
 function home(){const K=kids(),tot=K.reduce((a,k)=>a+kStars(k),0),goal=PER_KID_GOAL*Math.max(1,K.length);
  const hero=`<div class="hero">${plane}<div><h1>${esc(APP.name)}</h1><p class="lead">${esc(APP.tagline)}</p></div></div>`;
  if(!K.length)return hero+`<div class="sheet" style="margin-top:26px"><h2>Benvenuti a bordo!</h2><p>Per iniziare, un genitore aggiunge il nome di ogni bambino e sceglie le schede che sta facendo a scuola.</p><p class="row"><button class="btn" data-add>+ Aggiungi un bambino</button></p></div>`;
  return hero+`<p class="lead" style="margin-top:18px">Chi vola oggi? Clicca sul tuo nome.</p>
  <div class="kids">${K.map(k=>`<button class="kid" style="--c:${k.c}" data-kid="${esc(k.id)}"><span class="av">${esc((k.name||'?')[0].toUpperCase())}</span><span class="nm">${esc(k.name||'Senza nome')}</span><small>${k.topics.length?`${k.topics.length} voli · ${kStars(k)} stelline`:'Nessuna scheda scelta'}</small></button>`).join('')}</div>
  ${K.length>1?`<div class="sheet goal"><h3>Obiettivo di squadra</h3><p class="note" style="margin:4px 0 0">Insieme arrivate a ${goal} stelline: ${Math.min(tot,goal)} su ${goal}.</p><div class="bar"><i style="width:${Math.min(100,tot/goal*100)}%"></i></div></div>`:''}
- <p style="margin-top:28px"><button class="btn ghost" data-go="setup">Area genitori</button></p>`}
+ <p style="margin-top:28px"><button class="btn ghost" data-go="setup">Area genitori</button></p>${verLine()}`}
 
 function kid(){const k=kidById(st.kid);if(!k)return home();
  if(!k.topics.length)return top('home','Cambia nome')+`<div class="sheet"><h1>Ciao${k.name?' '+esc(k.name):''}!</h1><p class="lead">Non ci sono ancora schede per te. Chiedi a mamma o papà di sceglierle nell'Area genitori.</p></div>`;
@@ -1267,7 +1272,10 @@ function setup(){const K=kids();
  ${k.topics.length?`<h3 style="margin-top:18px">Progressi</h3><table class="stack"><thead><tr><th>Scheda</th><th>Stelline</th><th>Ultima volta</th></tr></thead><tbody>${k.topics.filter(t=>TOPICS[t]).map(t=>`<tr><td>${TOPICS[t].title}</td><td>${tStars(k.id,t)} su ${maxStars(t)}</td><td>${esc(d.last[t]||'mai')}</td></tr>`).join('')}</tbody></table>
  <h3 style="margin-top:18px">Ultimi errori</h3>${d.miss.length?`<table class="stack"><thead><tr><th>Domanda</th><th>Ha risposto</th><th>Giorno</th></tr></thead><tbody>${d.miss.slice(0,10).map(m=>`<tr><td>${esc(m.q)}</td><td class="miss">${esc(m.a)}</td><td>${esc(m.d)}</td></tr>`).join('')}</tbody></table>`:'<p class="note">Nessun errore registrato.</p>'}`:''}
  <div class="row"><button class="btn ghost" data-reset="${esc(k.id)}">${st.confirm==='r'+k.id?'Sicuro? Clicca di nuovo':'Azzera progressi'}</button><button class="btn ghost" data-del="${esc(k.id)}">${st.confirm==='d'+k.id?'Sicuro? Clicca di nuovo':'Rimuovi profilo'}</button></div></div>`}).join('')}
- <p class="row"><button class="btn" data-add>+ Aggiungi un bambino</button></p>`}
+ <p class="row"><button class="btn" data-add>+ Aggiungi un bambino</button></p>
+ <div class="sheet" style="margin-top:20px"><h2>Versione</h2><p>Stai usando <b>${esc(APP.name)} ${APP.version}</b> (${APP.date}).</p>
+ <p class="note">${ONLINE?'Il sito controlla da solo gli aggiornamenti ogni minuto e quando torni sulla scheda. Se ne trova uno, si aggiorna appena finisci l\'esercizio, senza perdere i progressi.':'Stai aprendo il sito come file sul computer: qui non si aggiorna da solo. Usa l\'indirizzo online per avere sempre l\'ultima versione.'}</p>
+ <p class="row"><button class="btn ghost" data-upd>Controlla adesso</button></p>${st.updMsg?`<p class="note"><b>${esc(st.updMsg)}</b></p>`:''}</div>`}
 function addKid(){const K=kids();K.push({id:'k'+Date.now().toString(36),name:'',c:COLS[K.length%COLS.length],topics:ORDER.slice(),v:3,sk:null});save();go({view:'setup'});setTimeout(()=>{const f=document.querySelectorAll('.inp');if(f.length)f[f.length-1].focus()},50)}
 
 /* ---------- click ---------- */
@@ -1275,6 +1283,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button,[data-say],[da
  if(b.classList.contains('w')){showTip(b);return}
  if(d.film){playFilm(d.film);return}
  if(d.go2){go({view:d.go2,kid:st.kid});return}
+ if(d.upd!==undefined){st.updMsg='Controllo...';render();feCheck(true).then(r=>{st.updMsg=r==='new'?'Nuova versione trovata: aggiorno...':r==='same'?'Hai già l\'ultima versione.':r==='offline'?'L\'aggiornamento funziona solo sul sito online.':'Non riesco a controllare: sei connesso a internet?';render()});return}
  if(d.lv){const [a,b]=d.lv.split('|'),k=kids()[+a];k.sk=LVLS[+b][2];save();render();return}
  if(d.grev!==undefined){st={view:'topic',kid:st.kid,topic:'grev'};startRun('due');return}
  if(d.testv!==undefined){say("Hello! I'm your English teacher. Let's learn together. Are you ready?");return}
@@ -1322,15 +1331,16 @@ app.addEventListener('change',e=>{const d=e.target.dataset;if(d.voice!==undefine
 app.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&(e.target.classList.contains('w')||(e.target.dataset.say!==undefined||e.target.dataset.mz!==undefined)&&e.target.tagName!=='BUTTON')){e.preventDefault();e.target.click()}});
 render();
 /* ---------- sempre aggiornato ---------- */
-if(/github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname)){
+/* ---------- aggiornamento automatico (solo online) ---------- */
+const feCheck=manual=>!ONLINE?Promise.resolve('offline'):fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(j=>{if(j.version&&j.version!==APP.version){updPending=true;feApply();return 'new'}return 'same'}).catch(()=>'err');
+function feApply(){if(updPending&&st.view!=='run')location.reload()}
+if(ONLINE){
  try{if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{})}catch(e){}
- let tag=null,pending=false;
- const check=()=>fetch(location.pathname,{method:'HEAD',cache:'no-store'}).then(r=>{const t=r.headers.get('etag')||r.headers.get('last-modified');if(!t)return;
-  if(tag&&t!==tag)pending=true;tag=t;if(pending&&st.view!=='run')location.reload()}).catch(()=>{});
- check();
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
- setInterval(check,5*60*1000);
+ feCheck();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)feCheck()});
+ setInterval(()=>{if(!document.hidden)feCheck()},60*1000);
 }
+try{const lv=localStorage.getItem('fe-ver');if(lv&&lv!==APP.version){const t=document.createElement('div');t.className='upd-toast';t.textContent=`✈️ Flight English aggiornato alla versione ${APP.version}`;document.body.appendChild(t);setTimeout(()=>t.remove(),5000)}localStorage.setItem('fe-ver',APP.version)}catch(e){}
 }
 </script>
 </body>
